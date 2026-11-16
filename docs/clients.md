@@ -6,7 +6,7 @@
 
 | | 명령(코어 저장소에서) | 생기는 곳 | 크기 | 부르는 이름 |
 | --- | --- | --- | --- | --- |
-| iOS | `scripts/vendor.sh ios ../dearby-ios` | `Vendor/DearbyCore/` | 5.2MB(기기 · 시뮬레이터 정적 라이브러리 2.6MB씩) | `import DearbyCore` |
+| iOS | `scripts/vendor.sh ios ../dearby-ios` | `Vendor/DearbyCore/` | 7.6MB(정적 라이브러리: 기기 2.6MB, 시뮬레이터 arm64 + x86_64 5.1MB) | `import DearbyCore` |
 | Android | `scripts/vendor.sh android ../dearby-android` | `vendor/dearby-core/` | 1.7MB(`.so` 0.3~0.5MB × 3, 호스트용 0.4MB) | `import io.wid.dearby.core.*` |
 | 웹 | `scripts/vendor.sh web ../dearby-web` | `vendor/dearby-core/` | 127KB(gzip 46KB) | `import … from '@dearby/core'` |
 
@@ -102,7 +102,7 @@ scripts/vendor.sh ios ../dearby-ios
 ```
 Vendor/DearbyCore/
   Package.swift                          SwiftPM 꾸러미(Swift 6 언어 모드)
-  DearbyCoreFFI.xcframework/             기기(ios-arm64) · 시뮬레이터(ios-arm64-simulator) 정적 라이브러리와 헤더
+  DearbyCoreFFI.xcframework/             기기(ios-arm64) · 시뮬레이터(ios-arm64_x86_64-simulator) 정적 라이브러리와 헤더
   Sources/DearbyCore/DearbyCore.swift    생성된 Swift 코드
   CORE_VERSION
 ```
@@ -112,6 +112,7 @@ Vendor/DearbyCore/
 1. Xcode에서 File → Add Package Dependencies… → Add Local… 로 `Vendor/DearbyCore`를 고르고, 제품 `DearbyCore`를 `Dearby` 타깃에 더합니다. `project.pbxproj`에는 `XCLocalSwiftPackageReference`(`relativePath = Vendor/DearbyCore`)와 `XCSwiftPackageProductDependency`(`productName = DearbyCore`)가 생기고, 타깃의 `packageProductDependencies`와 Frameworks 빌드 단계에 들어갑니다. 이미 있는 `GoogleSignIn-iOS`와 같은 자리입니다.
 2. 생성된 코드를 앱 타깃의 폴더(`Dearby/`)에 넣지 마세요. 앱 타깃은 기본 격리가 `MainActor`라(`SWIFT_DEFAULT_ACTOR_ISOLATION`) 생성 코드가 통째로 `MainActor`에 묶입니다. 꾸러미로 두면 따로 컴파일되어 어느 격리에서든 부를 수 있습니다.
 3. `Vendor/`는 `Dearby/` 밖이라 `swift-format lint`가 보지 않습니다.
+4. 시뮬레이터 조각에는 arm64와 x86_64가 함께 들어 있어 `generic/platform=iOS Simulator` 빌드(두 구조를 함께 링크)가 그대로 됩니다. `67c9d08`에서 만든 묶음은 arm64뿐이라 앱에 `EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64`를 넣어야 했습니다. 묶음을 다시 넣은 뒤에는 그 설정을 지워도 됩니다(두어도 빌드됩니다).
 
 ### 부르기
 
@@ -170,6 +171,12 @@ vendor/dearby-core/
 
 ```kotlin
 android {
+    defaultConfig {
+        // 필수: 코어의 .so가 있는 ABI만 APK에 싣는다(아래 "ABI")
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
+    }
     sourceSets {
         getByName("main") {
             kotlin.srcDir(rootProject.file("vendor/dearby-core/kotlin"))
@@ -180,6 +187,7 @@ android {
 
 dependencies {
     // 생성된 코드가 JNA로 .so를 부른다. Android에서는 @aar이어야 libjnidispatch.so가 함께 들어간다
+    // (버전 카탈로그를 쓰면 implementation(libs.jna) { artifact { type = "aar" } })
     implementation("net.java.dev.jna:jna:5.17.0@aar")
     // JVM 단위 테스트는 Mac용 네이티브가 든 jar가 필요하다
     testImplementation("net.java.dev.jna:jna:5.17.0")
@@ -193,7 +201,9 @@ tasks.withType<Test>().configureEach {
 
 버전은 `gradle/libs.versions.toml`에 `jna = "5.17.0"`으로 옮겨 적으세요.
 
-`sourceSets` 줄은 실제 프로젝트(AGP 9.5)에서 돌려 보지 못했습니다. `srcDir`가 맞지 않으면 그 버전의 방식(`directories`)으로 같은 두 폴더를 가리키세요. 생성된 코드와 `.so`는 JVM에서 호스트용 라이브러리로 불러 호출해 확인했습니다.
+`kotlin.srcDir` · `jniLibs.srcDir`는 AGP 9.5.1(dearby-android)에서 그대로 통하는 것을 확인했습니다.
+
+**ABI(필수)**: `ndk.abiFilters`를 빼면 안 됩니다. JNA의 aar과 CameraX가 x86 · mips용 폴더도 APK에 넣는데, 코어의 `.so`는 arm64-v8a · armeabi-v7a · x86_64뿐입니다. 그 폴더가 APK에 있으면 그 ABI의 기기는 코어가 없는 쪽을 골라 코어를 처음 부를 때 `UnsatisfiedLinkError`로 죽습니다. 코어가 ABI를 더하거나 빼면 이 목록도 함께 바꿉니다.
 
 `.editorconfig`(생성된 코드는 ktlint가 보지 않게, `ktlint 1.8.0`으로 확인했습니다):
 
@@ -246,10 +256,8 @@ scripts/vendor.sh web ../dearby-web
 
 ```
 vendor/dearby-core/
-  index.js            불러오는 파일. WebAssembly를 준비한 뒤 함수를 내보낸다
-  index.d.ts
-  dearby_wasm.js      wasm-bindgen이 만든 연결 코드
-  dearby_wasm.d.ts    타입(Moment, ScheduleLine, 함수)
+  index.js            불러오는 파일. 연결 코드(wasm-bindgen)와 WebAssembly 준비가 한 모듈에 있다
+  index.d.ts          타입(Moment, ScheduleLine, 함수)
   dearby_wasm_bg.js   .wasm을 base64 글자로 적은 것(70KB → 글자 94KB)
   package.json        이름 @dearby/core
   CORE_VERSION
@@ -287,15 +295,27 @@ const line = discoverLine(
 ```
 
 - 지금 웹이 쓰는 `nowMin`(서울 벽시계 분)에서는 `now = nowMin * 60 - 9 * 3600`입니다.
-- 어떻게 되는가: `index.js`가 `.wasm`을 글자로 품고 있다가 모듈을 불러올 때 `await WebAssembly.instantiate`를 한 번 합니다(top-level await). 번들러가 이 모듈을 기다린 뒤에 불러온 쪽을 실행하므로, 불러온 쪽은 동기 함수로 씁니다. 파일을 따로 내려받지 않아 서버(Node)와 브라우저가 같은 코드로 돕니다.
-- Next.js 16.4.5(Turbopack) `next build` + `next start`로 서버 컴포넌트, 클라이언트 컴포넌트의 서버 렌더, 브라우저(Chrome)에서 마운트 뒤 호출까지 확인했습니다.
+- 어떻게 되는가: `index.js`가 `.wasm`을 글자로 받아 모듈을 불러올 때 `await WebAssembly.instantiate`를 한 번 합니다(top-level await). 번들러가 이 모듈을 기다린 뒤에 불러온 쪽을 실행하므로, 불러온 쪽은 동기 함수로 씁니다. 파일을 따로 내려받지 않아 서버(Node)와 브라우저가 같은 코드로 돕니다.
+- 다시 내보내도 됩니다: `export { discoverLine } from '@dearby/core'`처럼 통로 파일을 거쳐도, 감싸서 불러도 같습니다.
+- 모듈 최상위에서 불러도 됩니다(`const HINT = handleHint()`). 다만 그 값은 불러올 때 한 번 정해지니 `now`를 받는 함수는 그릴 때 부르세요.
+- 확인한 것: 작은 Next.js 16.4.5(Turbopack) 앱의 `next build` + `next start`와 `next dev`에서 서버 컴포넌트, 클라이언트 컴포넌트의 서버 렌더, 브라우저(Chrome)에서 마운트 뒤 호출. 다시 내보내는 꼴과 모듈 최상위 호출을 함께 봤고, dearby-web의 `/users/{핸들}`(아래 사고가 난 경로)도 다시 내보내는 꼴로 통과했습니다.
 - **Edge 런타임(`proxy.ts`/미들웨어, `runtime = 'edge'`)에서는 부르지 마세요.** 글자에서 WebAssembly를 만드는 것이 막혀 있습니다. 지금 웹은 Node 런타임만 써서 해당 없습니다.
 - 크기는 불러오는 화면의 자바스크립트에 gzip 46KB가 더해집니다(`.wasm` 39.5KB + 연결 코드 6KB). 코어를 부르는 화면에만 들어갑니다.
 - 돌려받는 `ScheduleLine`은 평범한 객체라 서버 컴포넌트에서 클라이언트 컴포넌트로 그대로 넘길 수 있습니다.
 
 ## 왜 이렇게 묶었나
 
-- **넣어 두고 커밋하기**: 세 저장소가 비공개라 릴리스 자산이나 패키지 저장소에서 받으려면 클라이언트의 CI와 개발 기기마다 인증이 필요합니다. 넣어 두면 클라이언트는 받은 그대로 빌드하고, 코어를 올린 변경이 클라이언트의 PR 하나로 보입니다. 값은 저장소가 커지는 것입니다: 코어를 올릴 때마다 iOS 5MB, Android 1.7MB, 웹 0.1MB가 기록에 쌓입니다. 부담이 되면 그때 iOS부터 git LFS나 릴리스 자산으로 옮깁니다.
+- **넣어 두고 커밋하기**: 세 저장소가 비공개라 릴리스 자산이나 패키지 저장소에서 받으려면 클라이언트의 CI와 개발 기기마다 인증이 필요합니다. 넣어 두면 클라이언트는 받은 그대로 빌드하고, 코어를 올린 변경이 클라이언트의 PR 하나로 보입니다. 값은 저장소가 커지는 것입니다: 코어를 올릴 때마다 iOS 7.6MB, Android 1.7MB, 웹 0.1MB가 기록에 쌓입니다. 부담이 되면 그때 iOS부터 git LFS나 릴리스 자산으로 옮깁니다.
 - **iOS는 SwiftPM 꾸러미**: 앱 타깃의 기본 격리(`MainActor`)와 엄격한 동시성 설정에서 떼어 놓기 위해서입니다.
 - **Android는 소스와 `.so`**: AAR을 만들려면 코어 저장소에 Gradle과 Android 플러그인이 있어야 합니다. 파일을 넣고 `sourceSets`로 가리키는 쪽이 가볍습니다.
 - **웹은 글자로 넣은 `.wasm`**: `.wasm` 파일을 따로 두면 서버는 파일을 읽고 브라우저는 내려받는 두 갈래 코드와 번들러 설정이 필요하고, 부르는 쪽이 준비를 기다려야 합니다.
+
+## 겪은 문제
+
+### 웹: `67c9d08` 묶음은 다시 내보내면 서버 컴포넌트에서 죽는다
+
+`CORE_VERSION`이 `commit=67c9d08…`인 묶음에서만 해당합니다. 그 묶음은 준비하는 모듈(`index.js`: top-level await + `export * from './dearby_wasm.js'`)과 함수를 가진 모듈(`dearby_wasm.js`)이 따로였습니다. 앱이 함수를 `export { … } from '@dearby/core'`로 다시 내보내면 Next 16.4(Turbopack)의 운영 빌드가 서버 컴포넌트 묶음에서 `dearby_wasm.js`의 함수를 부르는 모듈 안으로 복사해 넣고, 그 복사본의 `wasm` 변수는 준비된 적이 없어 `Cannot read properties of undefined (reading '__wbindgen_malloc')`로 500이 됩니다. 작은 앱에서는 같은 꼴로도 나지 않았고, dearby-web의 운영 빌드(`/users/{핸들}`)에서 재현했습니다.
+
+- 그 묶음을 쓰는 동안: 이름 공간으로 받아 감싸 부릅니다(`import * as core from '@dearby/core'; export const f: typeof core.f = (...a) => core.f(...a)`). 다시 내보내기(`export { … } from`, `export * from`)와 모듈 최상위 호출은 쓰지 않습니다.
+- 고친 것: 함수와 준비를 한 모듈(`index.js`)에 두어, 번들러가 함수를 어디로 옮기든 준비가 함께 갑니다. 묶음을 다시 넣으면 감싸는 코드는 그대로 두어도 되고 다시 내보내기로 바꿔도 됩니다.
+- 코어 쪽에서 `packaging/web/init.js`를 고칠 때 준비 코드를 다른 파일로 빼거나 `export *`로 잇지 마세요. `packaging/web/check.mjs`가 이 모양을 검사합니다.

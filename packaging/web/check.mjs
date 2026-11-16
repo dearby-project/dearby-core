@@ -1,7 +1,16 @@
 // 웹 묶음을 node로 불러 호출해 보는 검사. 쓰는 법: node packaging/web/check.mjs <묶음 폴더>
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+// 함수와 준비(top-level await)가 한 모듈에 있어야 한다. 나누고 `export *`로 이으면 번들러(Turbopack)가 다시 내보낸 함수를
+// 준비되지 않은 복사본에서 가져와 죽는다(docs/clients.md "겪은 문제")
+const source = readFileSync(resolve(process.argv[2], 'index.js'), 'utf8');
+assert.match(source, /^export function discoverLine\(/m);
+assert.match(source, /^await __wbg_init\(/m);
+assert.doesNotMatch(source, /^export \* from/m);
+assert.doesNotMatch(source, /^import .* from '\.\/dearby_wasm\.js'/m);
 
 const core = await import(pathToFileURL(resolve(process.argv[2], 'index.js')).href);
 // 서울의 2026-11-16 12:41
