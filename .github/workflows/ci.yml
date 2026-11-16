@@ -15,7 +15,20 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      - run: cargo check -p dearby-ffi --target aarch64-apple-ios
-      - run: cargo check -p dearby-ffi --target aarch64-linux-android
-      - run: cargo build -p dearby-wasm --target wasm32-unknown-unknown --release
+      # iOS 묶음(xcframework)은 macOS와 Xcode가 있어야 해서 컴파일되는지만 본다
+      - run: cargo check -p dearby-ffi --lib --target aarch64-apple-ios
+      - run: cargo check -p dearby-ffi --lib --target aarch64-apple-ios-sim
       - run: scripts/bindings.sh
+      # Android 묶음: 러너에 깔린 NDK($ANDROID_NDK_HOME)로 .so까지 링크한다
+      - run: scripts/package-android.sh
+      # 웹 묶음: 만들어서 node로 불러 호출해 본다
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/wasm-bindgen
+            ~/.cargo/bin/wasm-bindgen-test-runner
+            ~/.cargo/bin/wasm2es6js
+          key: wasm-bindgen-${{ runner.os }}-${{ hashFiles('scripts/lib/common.sh') }}
+      - run: scripts/tools.sh
+      - run: scripts/package-web.sh
+      - run: node packaging/web/check.mjs out/web/dearby-core

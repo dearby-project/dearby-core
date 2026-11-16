@@ -13,6 +13,14 @@ pub enum HandleError {
     Dot,
 }
 
+/// 핸들 칸 아래에 적는 형식 안내 한 줄.
+pub const HINT: &str = "3~20자, 영문 소문자·숫자·밑줄·마침표";
+
+/// 이미 저장할 모양인지(공백을 지우거나 소문자로 바꾸지 않고 본다). 입력 칸의 형식 검사에 쓴다.
+pub fn is_valid(handle: &str) -> bool {
+    normalize(handle).is_ok_and(|normalized| normalized == handle)
+}
+
 /// 입력을 저장할 모양으로 바꾼다: 앞뒤 공백을 지우고 소문자로 바꾼다. 대소문자를 가리지 않기 때문이다.
 ///
 /// 앞의 `@`는 떼지 않는다. 핸들 값에는 `@`를 넣지 않으며, 넣으면 형식 오류다.
@@ -44,6 +52,17 @@ mod tests {
         assert_eq!(normalize("harin_j").as_deref(), Ok("harin_j"));
         assert_eq!(normalize("  Doyun ").as_deref(), Ok("doyun"));
         assert_eq!(normalize("a_1").as_deref(), Ok("a_1"));
+    }
+
+    #[test]
+    fn valid_only_as_stored() {
+        assert!(is_valid("doyun"));
+        assert!(is_valid("a.b_1"));
+        assert!(!is_valid("Doyun"));
+        assert!(!is_valid(" doyun"));
+        assert!(!is_valid("ab"));
+        assert!(!is_valid("do..yun"));
+        assert!(!is_valid("_.a."));
     }
 
     #[test]

@@ -12,4 +12,6 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 dearby-core = { path = "../core" }
-wasm-bindgen = "0.2.130"
+# wasm-bindgen-cli(scripts/tools.sh)와 같은 버전이어야 한다
+wasm-bindgen = "=0.2.130"
+js-sys = { version = "0.3.107", default-features = false }
