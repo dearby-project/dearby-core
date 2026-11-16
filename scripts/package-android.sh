@@ -38,7 +38,8 @@ build x86_64-linux-android x86_64-linux-android x86_64
 
 if [ "$(uname -sm)" = "Darwin arm64" ]; then
   mkdir -p "$out/host/darwin-aarch64"
-  cp "$(host_library)" "$out/host/darwin-aarch64/"
+  cargo build -q -p dearby-ffi --lib --release
+  cp "$(host_library release)" "$out/host/darwin-aarch64/"
 fi
 
 write_version "$out" android

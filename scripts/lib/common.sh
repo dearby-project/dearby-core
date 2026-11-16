@@ -16,20 +16,20 @@ ANDROID_API=26
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 
-# 호스트용 라이브러리를 만들고 그 경로를 적는다(UniFFI가 여기서 선언을 읽는다)
+# 호스트용 라이브러리의 경로: host_library <debug|release>
 host_library() {
-  cargo build -q -p dearby-ffi --lib --release
   case "$(uname -s)" in
-    Darwin) echo "$root/target/release/libdearby_ffi.dylib" ;;
-    *) echo "$root/target/release/libdearby_ffi.so" ;;
+    Darwin) echo "$root/target/$1/libdearby_ffi.dylib" ;;
+    *) echo "$root/target/$1/libdearby_ffi.so" ;;
   esac
 }
 
 # bindgen <swift|kotlin> <나올 폴더>
+# UniFFI는 호스트용 라이브러리에서 선언을 읽는다. release는 기호를 떼어(strip) 읽을 것이 없으므로 debug로 만든다
 bindgen() {
-  library=$(host_library)
-  cargo run -q -p dearby-ffi --release --features cli --bin uniffi-bindgen -- \
-    generate --library "$library" --language "$1" --out-dir "$2" --no-format
+  cargo build -q -p dearby-ffi --features cli
+  cargo run -q -p dearby-ffi --features cli --bin uniffi-bindgen -- \
+    generate --library "$(host_library debug)" --language "$1" --out-dir "$2" --no-format
 }
 
 # 어느 코어 커밋에서 만들었는지 적는다: write_version <폴더> <묶음 이름>
