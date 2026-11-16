@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # rust-toolchain.toml의 채널 · 구성 요소 · 빌드 대상을 받는다
+      - run: rustup show
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo check -p dearby-ffi --target aarch64-apple-ios
+      - run: cargo check -p dearby-ffi --target aarch64-linux-android
+      - run: cargo build -p dearby-wasm --target wasm32-unknown-unknown --release
+      - run: scripts/bindings.sh

@@ -1,0 +1,10 @@
+[package]
+name = "dearby-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Dearby 클라이언트가 함께 쓰는 규칙 계산"
+
+[lib]
+name = "dearby_core"

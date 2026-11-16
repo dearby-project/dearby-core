@@ -1,0 +1,19 @@
+[package]
+name = "dearby-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "dearby-core를 Swift와 Kotlin에서 부르는 연결(UniFFI)"
+
+[lib]
+name = "dearby_ffi"
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi-bindgen.rs"
+
+[dependencies]
+dearby-core = { path = "../core" }
+uniffi = { version = "0.32.2", features = ["cli"] }
