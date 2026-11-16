@@ -22,13 +22,26 @@ wasm-bindgen target/wasm32-unknown-unknown/release/dearby_wasm.wasm \
   --target web --omit-default-module-path --remove-name-section --remove-producers-section \
   --out-dir "$work"
 
-cp "$work/dearby_wasm.js" "$work/dearby_wasm.d.ts" "$out/"
+# 연결 코드와 준비(init)를 한 파일로 만든다: wasm-bindgen의 끝줄(init 내보내기)을 떼고 준비 코드를 잇는다
+tail_line='export { initSync, __wbg_init as default };'
+if [ "$(grep -cFx "$tail_line" "$work/dearby_wasm.js")" != 1 ] ||
+  ! grep -q '^export type InitInput' "$work/dearby_wasm.d.ts"; then
+  echo "wasm-bindgen이 만든 파일의 모양이 달라졌어요. scripts/package-web.sh를 맞춰 고치세요." >&2
+  exit 1
+fi
+{
+  echo "// dearby-core에서 만든 파일이에요. 손으로 고치지 말고 dearby-core의 scripts/vendor.sh로 다시 만드세요."
+  grep -vFx "$tail_line" "$work/dearby_wasm.js"
+  cat packaging/web/init.js
+} > "$out/index.js"
+# 타입은 준비 함수(init) 선언 앞까지만 쓴다
+sed '/^export type InitInput/,$d' "$work/dearby_wasm.d.ts" > "$out/index.d.ts"
 {
   echo "// dearby-core에서 만든 파일이에요. dearby_wasm_bg.wasm을 base64로 적은 것"
   printf 'export default "'
   base64 < "$work/dearby_wasm_bg.wasm" | tr -d '\n'
   echo '";'
 } > "$out/dearby_wasm_bg.js"
-cp packaging/web/index.js packaging/web/index.d.ts packaging/web/package.json "$out/"
+cp packaging/web/package.json "$out/"
 write_version "$out" web
 echo "$out 에 만들었어요"
