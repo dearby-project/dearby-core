@@ -10,10 +10,15 @@ description = "dearby-core를 Swift와 Kotlin에서 부르는 연결(UniFFI)"
 name = "dearby_ffi"
 crate-type = ["lib", "staticlib", "cdylib"]
 
+# Swift · Kotlin 코드를 만드는 도구. 플랫폼용 라이브러리를 만들 때는 빼서 빌드가 가볍다
 [[bin]]
 name = "uniffi-bindgen"
 path = "src/bin/uniffi-bindgen.rs"
+required-features = ["cli"]
+
+[features]
+cli = ["uniffi/cli"]
 
 [dependencies]
 dearby-core = { path = "../core" }
-uniffi = { version = "0.32.2", features = ["cli"] }
+uniffi = "0.32.2"

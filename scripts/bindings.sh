@@ -1,16 +1,11 @@
 #!/bin/sh
-# Swift(iOS)와 Kotlin(Android)에서 부를 코드를 out/ 아래에 만든다.
+# Swift(iOS)와 Kotlin(Android)에서 부를 코드만 out/ 아래에 만든다(라이브러리는 묶지 않는다).
 # 쓰는 법: scripts/bindings.sh
 set -eu
-cd "$(dirname "$0")/.."
-
-cargo build -p dearby-ffi
-case "$(uname -s)" in
-  Darwin) library=target/debug/libdearby_ffi.dylib ;;
-  *) library=target/debug/libdearby_ffi.so ;;
-esac
+. "$(dirname "$0")/lib/common.sh"
+cd "$root"
 
 rm -rf out/swift out/kotlin
-cargo run -q -p dearby-ffi --bin uniffi-bindgen -- generate --library "$library" --language swift --out-dir out/swift
-cargo run -q -p dearby-ffi --bin uniffi-bindgen -- generate --library "$library" --language kotlin --out-dir out/kotlin
+bindgen swift out/swift
+bindgen kotlin out/kotlin
 echo "out/swift, out/kotlin에 만들었어요"

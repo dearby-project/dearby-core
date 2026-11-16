@@ -1,0 +1,6 @@
+# Swift · Kotlin 코드의 이름. 클라이언트가 `import DearbyCore`, `import io.wid.dearby.core.*`로 부른다.
+[bindings.swift]
+module_name = "DearbyCore"
+
+[bindings.kotlin]
+package_name = "io.wid.dearby.core"

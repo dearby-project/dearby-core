@@ -12,9 +12,12 @@ Dearby 클라이언트(웹 · 어드민 · iOS · Android)가 함께 쓰는 규�
 | --- | --- | --- |
 | `recruitment` | 모집 예정 · 모집 중 · 모집 마감 | `02-states-policies.md` "모집 기간" |
 | `progress` | 진행 예정 · 진행 중 · 지난 항목 | `02-states-policies.md` "진행 예정 · 진행 중 · 지난 항목" |
-| `dday` | 한국 시간의 날짜로 센 남은 날 수와 `D-3` 글자 | |
+| `dday` | 한국 시간의 날짜로 센 남은 날 수와 `D-3` · `4시간 19분 후` 글자 | |
+| `schedule_line` | 활동 목록 행의 일정 줄(`모집 마감 D-8`, `모집 17:00 마감`)과 날짜 소제목. 문구까지 정한다 | |
+| `moment` | 서버가 주는 날짜와 시각(시각을 모르면 마감 23:59, 시작 00:00) | |
+| `exchange` | 명함 교환 QR의 주소 `https://<웹 주소>/x#<코드>` 만들기와 읽기 | 서버 `card-exchange.md` "QR에 넣는 것" |
 | `recurrence` | 반복 규칙(매주 · 격주, 요일, 기간)과 쉬는 날에서 일정이 열리는 날짜 | `02-states-policies.md` "반복 일정", "쉬는 날과 보강" |
-| `handle` | 핸들 형식 검사와 소문자로 바꾸기 | `05-profile.md` "핸들" |
+| `handle` | 핸들 형식 검사와 소문자로 바꾸기, 형식 안내 한 줄 | `05-profile.md` "핸들" |
 | `date` | 달력 날짜 계산(다른 모듈이 쓴다) | |
 
 아직 없는 것: 구분 항목을 고른 뒤의 활동 내용 계산, 시간표의 겹침, 캘린더 파일 만들기. 서버의 응답 모양이 계약 문서에 맞춰 정해진 뒤에 넣습니다.
@@ -26,9 +29,17 @@ Dearby 클라이언트(웹 · 어드민 · iOS · Android)가 함께 쓰는 규�
 | `crates/core` | 규칙. 다른 라이브러리에 기대지 않습니다. 테스트도 여기에만 둡니다. |
 | `crates/ffi` | Swift와 Kotlin에서 부르는 연결(UniFFI). 규칙을 두지 않습니다. |
 | `crates/wasm` | 웹에서 부르는 연결(WebAssembly). 규칙을 두지 않습니다. |
-| `scripts/bindings.sh` | Swift · Kotlin 코드를 `out/` 아래에 만듭니다. |
+| `scripts/vendor.sh` | 묶음을 만들어 클라이언트 저장소 안에 넣습니다. |
+| `scripts/package-*.sh` | 플랫폼별 묶음을 `out/` 아래에 만듭니다(`vendor.sh`가 부릅니다). |
+| `scripts/bindings.sh` | Swift · Kotlin 코드만 `out/` 아래에 만듭니다. |
+| `packaging/` | 묶음에 함께 넣는 파일(`Package.swift`, 웹의 `index.js`)과 웹 묶음 검사. |
+| `docs/clients.md` | **클라이언트에 붙이는 방법**: 명령, 생기는 파일, 프로젝트 연결, 함수와 값의 약속. |
 
 새 규칙은 `crates/core`에 테스트와 함께 넣고, 두 연결에는 값을 옮겨 주는 함수만 더합니다.
+
+## 문구
+
+화면에 적는 글자가 규칙의 일부이면(`모집 마감 D-8`, `4시간 19분 후`) 코어가 글자까지 돌려줍니다. 값만 돌려주고 글자를 클라이언트가 붙이면 같은 값에서 다른 글자가 나옵니다: 실제로 웹은 `4시간 0분 후`, 앱은 `4시간 후`였고, 마감 분에 웹 · iOS는 `0분 후`, Android는 비웠습니다. 굵기와 색을 나눠 입힐 수 있게 줄은 `label` · `value` · `remaining` 조각으로 돌려주고, 색을 가를 `kind`와 남은 분을 함께 줍니다. 앱은 한국어만 쓰므로 번역 자리는 두지 않았습니다.
 
 ## 준비
 
@@ -45,16 +56,18 @@ rustup default stable
 cargo test --workspace                                   # 테스트
 cargo fmt --all --check                                  # 형식 검사 (고치려면 --check 없이)
 cargo clippy --workspace --all-targets -- -D warnings    # 린트
-scripts/bindings.sh                                      # Swift · Kotlin 코드 만들기
-cargo build -p dearby-wasm --target wasm32-unknown-unknown --release   # 웹용 빌드
+scripts/vendor.sh ios ../dearby-ios                      # 묶어서 클라이언트에 넣기 (android · web도 같다)
+scripts/tools.sh                                         # 웹 묶음에 드는 wasm-bindgen 깔기
 ```
+
+묶음만 만들어 볼 때는 `scripts/package-ios.sh` · `package-android.sh` · `package-web.sh`(`out/` 아래에 생깁니다). 웹 묶음은 `node packaging/web/check.mjs out/web/dearby-core`로 불러 봅니다.
 
 플랫폼 대상으로 컴파일되는지만 볼 때:
 
 ```sh
-cargo check -p dearby-ffi --target aarch64-apple-ios
-cargo check -p dearby-ffi --target aarch64-apple-ios-sim
-cargo check -p dearby-ffi --target aarch64-linux-android
+cargo check -p dearby-ffi --lib --target aarch64-apple-ios
+cargo check -p dearby-ffi --lib --target aarch64-apple-ios-sim
+cargo check -p dearby-ffi --lib --target aarch64-linux-android
 ```
 
 ## 값을 주고받는 약속
@@ -65,8 +78,9 @@ cargo check -p dearby-ffi --target aarch64-linux-android
 - **구분**: Swift · Kotlin은 열거형, 웹은 대문자 글자(`OPEN`, `UPCOMING`)입니다.
 - **오류**: Swift · Kotlin은 오류 타입을 던지고, 웹은 오류 이름(`TOO_MANY_SESSIONS`)을 메시지로 가진 `Error`를 던집니다.
 
+함수마다의 입출력은 [`docs/clients.md`](docs/clients.md)에 있습니다.
+
 ## 아직 하지 않은 것
 
-- **클라이언트에 붙이기**: 네 클라이언트는 아직 이 코어를 부르지 않습니다. iOS는 xcframework, Android는 `.so`와 Kotlin 코드, 웹은 npm 꾸러미로 묶어야 합니다.
-- **Android 링크**: `cargo check`로 컴파일만 확인했습니다. `.so`를 만들려면 NDK 링커 설정이 필요합니다.
-- **웹용 자바스크립트 코드**: `.wasm` 파일만 만들어집니다. 부르는 쪽 코드는 `wasm-bindgen` 도구로 따로 만들어야 합니다.
+- **클라이언트에 끼워 넣기**: 묶음과 안내(`docs/clients.md`)까지 준비했고, 세 클라이언트의 코드를 코어 호출로 바꾸는 일은 클라이언트 저장소에서 합니다.
+- **iOS 묶음의 CI**: xcframework는 macOS와 Xcode가 있어야 해서 CI는 컴파일되는지만 봅니다. Android와 웹 묶음은 CI가 만들어 봅니다.

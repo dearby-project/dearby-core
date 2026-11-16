@@ -40,6 +40,11 @@ impl Weekday {
     pub fn index(self) -> u8 {
         self as u8
     }
+
+    /// 한 글자 이름: `월`
+    pub fn korean(self) -> &'static str {
+        ["월", "화", "수", "목", "금", "토", "일"][self as usize]
+    }
 }
 
 impl Date {
@@ -89,6 +94,36 @@ impl Date {
 
     pub fn add_days(self, days: i64) -> Date {
         Date::from_days(self.to_days() + days)
+    }
+
+    /// 그 지역(`offset_seconds`)의 벽시계로 그날 `hour`시 `minute`분인 시각.
+    pub fn to_epoch_seconds(self, hour: u8, minute: u8, offset_seconds: i32) -> i64 {
+        self.to_days() * SECONDS_PER_DAY + i64::from(hour) * 3_600 + i64::from(minute) * 60
+            - i64::from(offset_seconds)
+    }
+
+    /// `11월 19일`. `this_year`와 해가 다르면 앞에 `2027년 `을 붙인다.
+    pub fn korean_day(self, this_year: i32) -> String {
+        let text = format!("{}월 {}일", self.month, self.day);
+        if self.year == this_year {
+            text
+        } else {
+            format!("{}년 {text}", self.year)
+        }
+    }
+
+    /// `12월 1일 (화)`. `this_year`와 해가 다르면 `2027년 1월 5일 (화)`.
+    pub fn korean_with_weekday(self, this_year: i32) -> String {
+        format!(
+            "{} ({})",
+            self.korean_day(this_year),
+            self.weekday().korean()
+        )
+    }
+
+    /// `목요일`
+    pub fn korean_weekday(self) -> String {
+        format!("{}요일", self.weekday().korean())
     }
 
     /// `YYYY-MM-DD`
@@ -171,6 +206,29 @@ mod tests {
         assert_eq!(
             Date::from_epoch_seconds(midnight_kst - 1, KST_OFFSET_SECONDS),
             date(2026, 11, 15)
+        );
+    }
+
+    #[test]
+    fn korean_text() {
+        assert_eq!(date(2026, 11, 19).korean_day(2026), "11월 19일");
+        assert_eq!(date(2026, 12, 1).korean_with_weekday(2026), "12월 1일 (화)");
+        assert_eq!(
+            date(2027, 1, 5).korean_with_weekday(2026),
+            "2027년 1월 5일 (화)"
+        );
+        assert_eq!(date(2026, 11, 19).korean_weekday(), "목요일");
+        assert_eq!(date(2026, 11, 22).korean_weekday(), "일요일");
+    }
+
+    #[test]
+    fn wall_clock_instant() {
+        // 2026-11-16T00:00+09:00 = 2026-11-15T15:00Z
+        let seconds = date(2026, 11, 16).to_epoch_seconds(0, 0, KST_OFFSET_SECONDS);
+        assert_eq!(seconds, date(2026, 11, 15).to_days() * 86_400 + 15 * 3_600);
+        assert_eq!(
+            Date::from_epoch_seconds(seconds, KST_OFFSET_SECONDS),
+            date(2026, 11, 16)
         );
     }
 
